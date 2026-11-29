@@ -22,6 +22,7 @@
 namespace monitor::platform {
 namespace {
 
+#if defined(__linux__) && !defined(__ANDROID__)
     std::optional<std::string> read_text_file(const std::string& path) {
         std::ifstream input(path);
         if (!input) {
@@ -32,6 +33,7 @@ namespace {
             std::istreambuf_iterator<char>()
         );
     }
+#endif
 
     std::optional<std::uint64_t>
     parse_unsigned(std::string_view value) noexcept {
@@ -64,6 +66,7 @@ namespace {
         return kib ? std::optional(*kib * 1024ULL) : std::nullopt;
     }
 
+#if defined(__linux__) && !defined(__ANDROID__)
     struct stat_values {
         std::uint64_t cpu_ticks {};
         std::uint64_t start_ticks {};
@@ -106,6 +109,7 @@ namespace {
             .start_ticks = *start_ticks,
         };
     }
+#endif
 
 } // namespace
 
