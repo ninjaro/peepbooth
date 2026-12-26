@@ -128,7 +128,7 @@ override, severity or escalation policy in this store.
 `note_gap()` records an explicit frontend disconnection with no sample/status or
 health. Time between observations is unobserved; gaps are never interpolated,
 and no cadence threshold is inferred. The store is not persistent recording,
-automatic reconnect, breadcrumb history or proof of continuity. A caller may
+automatic reconnect or proof of continuity. A caller may
 retain a separate history when starting a new observation interval.
 
 `monitor --pid PID --history N` opts into the last N observations/gaps, printed
@@ -140,6 +140,39 @@ application-progress coverage; `IDLE` must not be read as proof of job health.
 Single-PID watching continues after unavailable resource samples, preserving
 their diagnostics and returning 1 for the incomplete session even after recovery
 or exit. Identity changes stop observation; once mode makes only one attempt.
+
+## Incremental breadcrumb collection
+
+A `breadcrumb_cursor` holds the watcher's next unresolved ticket for one shared
+ring. `watchdog_session::collect_breadcrumbs()` reads only tickets from that
+position to the current reservation counter. It never re-reads delivered
+records, and the producer is unchanged. Each ticket is resolved exactly once:
+it is either delivered in ticket order with its payload, or counted as a loss.
+
+- `before_observation`: overwritten before this watcher's first collection.
+- `overrun`: published after an earlier collection, then overwritten by a newer
+  ticket before this one. The poll interval was too long for 128 records.
+- `unpublished`: reserved but still not complete one collection later. This is
+  a dropped contested publication or a stalled publisher.
+
+A reserved ticket that is not yet visible stops the collection there and sets
+`deferred`. It is retried on the next poll, so a publisher still writing keeps
+its place. After one more miss it is counted, not awaited. Delivery is
+therefore delayed by at most one poll. A reservation counter lower than the
+cursor restarts the cursor after its newest ticket. A new session starts a
+new cursor.
+
+`observed_process::poll()` reads lifecycle and heartbeats without copying the
+ring (`state_snapshot()`). It returns only the new records, in
+`process_observation::breadcrumbs`. `snapshot()` still copies the full ring for
+one-shot readers. Each `observation_history` record keeps the resolved window:
+next ticket, collected count and the three loss counts. It does not copy the
+payloads. The history retains the last `capacity` breadcrumbs once, in ticket
+order, with an overwrite count and cumulative totals. Tickets it already holds
+are ignored. The console prints a `breadcrumbs:` line only when records or
+losses arrive. It shows the newest eight with their tickets. With `--history`,
+it also lists the retained records on exit. Durable recording frames do not
+include breadcrumbs yet.
 
 ## Evidence-based incidents
 

@@ -60,6 +60,45 @@ struct watchdog_snapshot {
     std::uint64_t observation_started_ns {};
 };
 
+// A breadcrumb with its producer reservation ticket: the global publication
+// order, gap-free unless a record is lost.
+struct sequenced_breadcrumb {
+    std::uint64_t ticket {};
+    breadcrumb value;
+};
+
+// One incremental collection. Every ticket below next_ticket is resolved
+// exactly once across collections: delivered in items or counted as a loss.
+// before_observation: overwritten before this watcher's first collection.
+// overrun: published after an earlier collection and overwritten before this
+// one (the watcher polled too slowly for the 128-record ring).
+// unpublished: reserved, but still not complete one collection later
+// (a dropped contested publication or a stalled publisher).
+// deferred: a reserved ticket is not yet visible; collection stopped there
+// and retries it once, so later records keep their order.
+struct breadcrumb_delta {
+    std::vector<sequenced_breadcrumb> items;
+    std::uint64_t next_ticket { 1 };
+    std::uint64_t before_observation {};
+    std::uint64_t overrun {};
+    std::uint64_t unpublished {};
+    bool deferred {};
+};
+
+// Watcher-side read position in one shared ring. Reads only tickets not yet
+// resolved, so polling does not rebuild the whole ring. No producer change,
+// clock, allocation beyond the returned items, or waiting.
+class breadcrumb_cursor final {
+public:
+    [[nodiscard]] breadcrumb_delta collect(const shared_state& state);
+    [[nodiscard]] std::uint64_t next_ticket() const noexcept;
+
+private:
+    std::uint64_t next_ { 1 };
+    std::uint64_t deferred_ {};
+    bool started_ {};
+};
+
 class watchdog_session final {
 public:
     watchdog_session() = default;
@@ -73,7 +112,12 @@ public:
     attach(platform::process_identity identity);
 
     [[nodiscard]] bool valid() const noexcept;
+    // Full copy of the current ring, for one-shot readers.
     [[nodiscard]] watchdog_snapshot snapshot() const;
+    // Lifecycle and heartbeats only; pair with collect_breadcrumbs().
+    [[nodiscard]] watchdog_snapshot state_snapshot() const;
+    // Records published since the previous call on this session.
+    [[nodiscard]] breadcrumb_delta collect_breadcrumbs();
     void renew_lease(
         std::uint64_t now_ns,
         std::uint64_t duration_ns = default_watcher_lease_ns
@@ -81,8 +125,10 @@ public:
     void release() noexcept;
 
 private:
+    [[nodiscard]] watchdog_snapshot read(bool include_ring) const;
     platform::shared_mapping mapping_;
     std::uint64_t observation_started_ns_ {};
+    breadcrumb_cursor cursor_;
 };
 
 struct memory_trend_summary {

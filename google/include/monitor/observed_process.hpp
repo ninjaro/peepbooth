@@ -27,6 +27,9 @@ struct process_observation {
     // Actual watcher policy, not a predicted operation duration. Absent when
     // no watchdog snapshot was acquired.
     std::optional<std::uint64_t> stale_after_ns;
+    // Only the records published since the previous poll of this owner;
+    // watchdog.breadcrumbs stays empty on this incremental path.
+    breadcrumb_delta breadcrumbs;
 };
 
 struct progress_evidence {
@@ -36,8 +39,18 @@ struct progress_evidence {
     std::array<heartbeat_snapshot, heartbeat_channel_count> channels {};
 };
 
+// Which breadcrumb tickets one poll resolved. The records themselves are
+// retained once, in observation_history, not copied into every record.
+struct breadcrumb_window {
+    std::uint64_t next_ticket { 1 };
+    std::size_t collected {};
+    std::uint64_t before_observation {};
+    std::uint64_t overrun {};
+    std::uint64_t unpublished {};
+};
+
 // Compact watcher-side evidence. A gap is an explicit frontend disconnection,
-// not a synthesized process sample. No breadcrumbs or producer history here.
+// not a synthesized process sample.
 struct observation_record {
     platform::process_identity identity;
     std::uint64_t observed_at_ns {};
@@ -48,6 +61,7 @@ struct observation_record {
     std::optional<progress_evidence> progress;
     std::optional<std::uint64_t> sampled_at_ns;
     std::optional<memory_trend_summary> trend;
+    std::optional<breadcrumb_window> breadcrumbs;
 };
 
 enum class incident_kind {
@@ -141,14 +155,24 @@ public:
     records() const noexcept;
     [[nodiscard]] std::uint64_t overwritten() const noexcept;
     [[nodiscard]] const incident_tracker& incidents() const noexcept;
+    // The last `capacity` collected breadcrumbs in ticket order, beyond the
+    // producer's 128-record ring. Totals are cumulative for this history.
+    [[nodiscard]] const std::deque<sequenced_breadcrumb>&
+    breadcrumbs() const noexcept;
+    [[nodiscard]] std::uint64_t breadcrumbs_overwritten() const noexcept;
+    [[nodiscard]] const breadcrumb_window& breadcrumb_totals() const noexcept;
 
 private:
     bool append(observation_record record);
+    void retain(const breadcrumb_delta& delta);
     platform::process_identity identity_;
     std::size_t capacity_;
     std::deque<observation_record> records_;
     std::uint64_t overwritten_ {};
     incident_tracker incidents_;
+    std::deque<sequenced_breadcrumb> breadcrumbs_;
+    std::uint64_t breadcrumbs_overwritten_ {};
+    breadcrumb_window totals_;
 };
 
 // One serially used watcher-side owner per process. No timer, output, history

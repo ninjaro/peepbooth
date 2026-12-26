@@ -148,6 +148,46 @@ namespace console_detail {
     }
 
     void
+    write_breadcrumb(std::ostream& output, const sequenced_breadcrumb& item) {
+        output << " #" << item.ticket << ' ' << event_name(item.value.event_id)
+               << "(source=" << item.value.source_id
+               << ",arg0=" << item.value.arg0 << ",arg1=" << item.value.arg1
+               << ",t_ns=" << item.value.timestamp_ns << ')';
+    }
+
+    void write_breadcrumb_losses(
+        std::ostream& output, const std::uint64_t before_observation,
+        const std::uint64_t overrun, const std::uint64_t unpublished
+    ) {
+        if (before_observation != 0)
+            output << " before_observation=" << before_observation;
+        if (overrun != 0)
+            output << " overrun=" << overrun;
+        if (unpublished != 0)
+            output << " unpublished=" << unpublished;
+    }
+
+    // New records since the previous poll only; silent when nothing changed.
+    void write_breadcrumb_delta(
+        std::ostream& output, const breadcrumb_delta& delta
+    ) {
+        if (delta.items.empty() && delta.before_observation == 0
+            && delta.overrun == 0 && delta.unpublished == 0)
+            return;
+        output << "  breadcrumbs:";
+        const std::size_t start
+            = delta.items.size() > 8 ? delta.items.size() - 8 : 0;
+        if (start != 0)
+            output << " +" << start << " earlier";
+        for (std::size_t index = start; index < delta.items.size(); ++index)
+            write_breadcrumb(output, delta.items[index]);
+        write_breadcrumb_losses(
+            output, delta.before_observation, delta.overrun, delta.unpublished
+        );
+        output << '\n';
+    }
+
+    void
     write_history(std::ostream& output, const observation_history& history) {
         output << "history retained=" << history.records().size()
                << " overwritten=" << history.overwritten() << '\n';
@@ -180,6 +220,21 @@ namespace console_detail {
         for (const auto& incident : incidents.active())
             if (incident)
                 write_console_incident(output, *incident);
+        const auto& totals = history.breadcrumb_totals();
+        output << "breadcrumbs retained=" << history.breadcrumbs().size()
+               << " collected=" << totals.collected
+               << " overwritten=" << history.breadcrumbs_overwritten()
+               << " next_ticket=" << totals.next_ticket;
+        write_breadcrumb_losses(
+            output, totals.before_observation, totals.overrun,
+            totals.unpublished
+        );
+        output << '\n';
+        for (const auto& item : history.breadcrumbs()) {
+            output << ' ';
+            write_breadcrumb(output, item);
+            output << '\n';
+        }
         output.flush();
     }
 
@@ -278,6 +333,8 @@ void write_console_observation(
                   "health)";
     output << '\n';
 
+    // Only a caller-supplied full ring snapshot fills watchdog.breadcrumbs;
+    // the polling owner reports new records through the delta below.
     const std::size_t start
         = state.breadcrumbs.size() > 8 ? state.breadcrumbs.size() - 8 : 0;
     if (start < state.breadcrumbs.size()) {
@@ -291,6 +348,7 @@ void write_console_observation(
         }
         output << '\n';
     }
+    write_breadcrumb_delta(output, observation.breadcrumbs);
     output.flush();
 }
 

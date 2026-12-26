@@ -570,7 +570,8 @@ private:
     recording_limits limits_;
     std::uint64_t reserve_ {}, last_ns_ {};
     std::uint32_t crc_ {};
-    int descriptor_ { -1 };
+    // Only the Linux recorder opens the durable file descriptor.
+    [[maybe_unused]] int descriptor_ { -1 };
 };
 
 session_recorder::session_recorder(

@@ -305,7 +305,56 @@ bool observation_history::add(const process_observation& observation) {
         record.sampled_at_ns = observation.sample->sampled_at_ns;
         record.trend = observation.memory;
     }
-    return append(record);
+    // Producer records stay evidence whatever the resource sample status.
+    if (observation.stale_after_ns) {
+        const auto& delta = observation.breadcrumbs;
+        record.breadcrumbs
+            = breadcrumb_window { delta.next_ticket, delta.items.size(),
+                                  delta.before_observation, delta.overrun,
+                                  delta.unpublished };
+    }
+    if (!append(record))
+        return false;
+    retain(observation.breadcrumbs);
+    return true;
+}
+
+void observation_history::retain(const breadcrumb_delta& delta) {
+    const auto saturating = [](std::uint64_t& total, const std::uint64_t add) {
+        total = add > std::numeric_limits<std::uint64_t>::max() - total
+            ? std::numeric_limits<std::uint64_t>::max()
+            : total + add;
+    };
+    saturating(totals_.before_observation, delta.before_observation);
+    saturating(totals_.overrun, delta.overrun);
+    saturating(totals_.unpublished, delta.unpublished);
+    for (const auto& item : delta.items) {
+        // A reattached cursor may deliver tickets this history already holds.
+        if (!breadcrumbs_.empty() && item.ticket <= breadcrumbs_.back().ticket)
+            continue;
+        if (breadcrumbs_.size() == capacity_) {
+            breadcrumbs_.pop_front();
+            saturating(breadcrumbs_overwritten_, 1);
+        }
+        breadcrumbs_.push_back(item);
+        totals_.next_ticket = item.ticket + 1U;
+        ++totals_.collected;
+    }
+    totals_.next_ticket = std::max(totals_.next_ticket, delta.next_ticket);
+}
+
+const std::deque<sequenced_breadcrumb>&
+observation_history::breadcrumbs() const noexcept {
+    return breadcrumbs_;
+}
+
+std::uint64_t observation_history::breadcrumbs_overwritten() const noexcept {
+    return breadcrumbs_overwritten_;
+}
+
+const breadcrumb_window&
+observation_history::breadcrumb_totals() const noexcept {
+    return totals_;
 }
 
 bool observation_history::note_gap(const std::uint64_t observed_at_ns) {
@@ -411,14 +460,18 @@ const process_observation& observed_process::poll() {
     const bool is_alive = alive();
     if (is_alive)
         session_->renew_lease(platform::monotonic_time_ns());
-    auto snapshot = session_->snapshot();
+    // Lifecycle and heartbeats, then only breadcrumbs not yet collected.
+    auto snapshot = session_->state_snapshot();
+    auto breadcrumbs = session_->collect_breadcrumbs();
     const auto now = platform::monotonic_time_ns();
     if (!is_alive) {
         accept_sample(std::nullopt, std::move(snapshot), now);
         latest_.status = observation_status::exited;
-        return latest_;
+    } else {
+        accept_sample(sample, std::move(snapshot), now);
     }
-    return accept_sample(sample, std::move(snapshot), now);
+    latest_.breadcrumbs = std::move(breadcrumbs);
+    return latest_;
 }
 
 const process_observation& observed_process::accept_sample(

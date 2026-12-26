@@ -11,9 +11,12 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
 
-import inspect_recording
+# The Qt-free recording inspector lives in the Google domain's tools.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "google/tools"))
+import inspect_recording  # noqa: E402
 
 
 def events(path):

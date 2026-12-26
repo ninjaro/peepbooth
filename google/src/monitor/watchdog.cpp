@@ -64,8 +64,8 @@ watchdog_session::~watchdog_session() { release(); }
 
 watchdog_session::watchdog_session(watchdog_session&& other) noexcept
     : mapping_(std::move(other.mapping_))
-    , observation_started_ns_(std::exchange(other.observation_started_ns_, 0)) {
-}
+    , observation_started_ns_(std::exchange(other.observation_started_ns_, 0))
+    , cursor_(std::exchange(other.cursor_, {})) { }
 
 watchdog_session&
 watchdog_session::operator=(watchdog_session&& other) noexcept {
@@ -74,6 +74,7 @@ watchdog_session::operator=(watchdog_session&& other) noexcept {
         mapping_ = std::move(other.mapping_);
         observation_started_ns_
             = std::exchange(other.observation_started_ns_, 0);
+        cursor_ = std::exchange(other.cursor_, {});
     }
     return *this;
 }
@@ -94,7 +95,20 @@ bool watchdog_session::valid() const noexcept {
     return static_cast<bool>(mapping_);
 }
 
-watchdog_snapshot watchdog_session::snapshot() const {
+watchdog_snapshot watchdog_session::snapshot() const { return read(true); }
+
+watchdog_snapshot watchdog_session::state_snapshot() const {
+    return read(false);
+}
+
+breadcrumb_delta watchdog_session::collect_breadcrumbs() {
+    const shared_state* state = mapping_.get();
+    if (state == nullptr)
+        return {};
+    return cursor_.collect(*state);
+}
+
+watchdog_snapshot watchdog_session::read(const bool include_ring) const {
     watchdog_snapshot result;
     const shared_state* state = mapping_.get();
     if (state == nullptr) {
@@ -115,6 +129,8 @@ watchdog_snapshot watchdog_session::snapshot() const {
         );
     }
 
+    if (!include_ring)
+        return result;
     const auto newest
         = state->breadcrumb_ticket.load(std::memory_order_acquire);
     const auto oldest = newest > breadcrumb_capacity
@@ -169,7 +185,57 @@ void watchdog_session::release() noexcept {
     }
     mapping_ = {};
     observation_started_ns_ = 0;
+    cursor_ = {};
 }
+
+breadcrumb_delta breadcrumb_cursor::collect(const shared_state& state) {
+    breadcrumb_delta result;
+    const auto newest = state.breadcrumb_ticket.load(std::memory_order_acquire);
+    // The reservation counter only grows within one mapping. A smaller value
+    // cannot be ordered against what was already delivered; restart there.
+    if (newest + 1U < next_) {
+        next_ = newest + 1U;
+        deferred_ = 0;
+    }
+    const auto oldest = newest > breadcrumb_capacity
+        ? newest - breadcrumb_capacity + 1U
+        : std::uint64_t { 1 };
+    if (next_ < oldest) {
+        (started_ ? result.overrun : result.before_observation)
+            += oldest - next_;
+        next_ = oldest;
+    }
+    started_ = true;
+    for (; next_ <= newest; ++next_) {
+        const auto& slot
+            = state.breadcrumbs[(next_ - 1U) % breadcrumb_capacity];
+        if (auto item = read_breadcrumb(slot, next_)) {
+            result.items.push_back({ next_, *item });
+            continue;
+        }
+        // A newer ticket owns the slot (complete or in progress): this record
+        // was overwritten before the watcher read it.
+        if ((slot.commit.load(std::memory_order_seq_cst) >> 1U) > next_) {
+            ++result.overrun;
+            continue;
+        }
+        // Reserved but not visible. Wait one collection so a publisher that
+        // is still writing keeps its place; a contested publication that was
+        // dropped never appears and is then counted.
+        if (deferred_ == next_) {
+            ++result.unpublished;
+            deferred_ = 0;
+            continue;
+        }
+        deferred_ = next_;
+        result.deferred = true;
+        break;
+    }
+    result.next_ticket = next_;
+    return result;
+}
+
+std::uint64_t breadcrumb_cursor::next_ticket() const noexcept { return next_; }
 
 memory_trend::memory_trend(
     const std::size_t capacity, const std::uint64_t window_ns

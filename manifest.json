@@ -11,7 +11,7 @@
     {
       "id": "watchdog_contract:contract",
       "kind": "interface_lib",
-      "root": "core",
+      "root": "google",
       "owns": [
         "include/monitor/shared_state.hpp"
       ]
@@ -20,7 +20,7 @@
       "id": "watchdog_platform:platform",
       "kind": "static_lib",
       "name": "monitor_watchdog_platform",
-      "root": "core",
+      "root": "google",
       "owns": [
         "include/monitor/platform/process_watch.hpp",
         "src/monitor/platform/process_watch.cpp",
@@ -36,7 +36,7 @@
       "id": "watchdog_client:client",
       "kind": "static_lib",
       "name": "monitor_watchdog_client",
-      "root": "core",
+      "root": "google",
       "owns": [
         "include/monitor/client.hpp",
         "src/monitor/breadcrumb_ring.hpp",
@@ -51,7 +51,7 @@
       "id": "watchdog_runtime:runtime",
       "kind": "static_lib",
       "name": "monitor_watchdog_runtime",
-      "root": "core",
+      "root": "google",
       "owns": [
         "include/monitor/watchdog.hpp",
         "src/monitor/watchdog.cpp",
@@ -70,7 +70,7 @@
       "id": "watchdog_console:console",
       "kind": "static_lib",
       "name": "monitor_watchdog_console",
-      "root": "core",
+      "root": "google",
       "owns": [
         "monitor/console_watch"
       ],
@@ -82,7 +82,7 @@
       "id": "watchdog_qt:qt",
       "kind": "static_lib",
       "name": "monitor_watchdog_qt",
-      "root": "core",
+      "root": "qt",
       "owns": [
         "include/monitor/qt/gui_heartbeat.hpp",
         "src/monitor/qt/gui_heartbeat.cpp"
@@ -100,7 +100,7 @@
       "id": "watchdog_cli:cli",
       "kind": "exe",
       "name": "monitor",
-      "root": "core",
+      "root": "google",
       "dependencies": [
         "watchdog_console:console"
       ]
@@ -109,7 +109,7 @@
       "id": "watchdog_benchmarks:benchmarks",
       "kind": "exe",
       "name": "monitor_instrumentation_benchmarks",
-      "root": "core",
+      "root": "google",
       "entry": "benchmarks/monitor/instrumentation_benchmarks.cpp",
       "dependencies": [
         "watchdog_runtime:runtime"
@@ -119,7 +119,7 @@
       "id": "watchdog_tests:tests",
       "kind": "exe",
       "name": "monitor_watchdog_tests",
-      "root": "core",
+      "root": "google",
       "owns": [
         "tests/monitor/watchdog"
       ],
@@ -132,7 +132,7 @@
       "id": "watchdog_qt_tests:tests",
       "kind": "exe",
       "name": "monitor_qt_lifecycle_tests",
-      "root": "core",
+      "root": "qt",
       "entry": "tests/monitor/qt_lifecycle_tests.cpp",
       "dependencies": [
         "watchdog_qt:qt",

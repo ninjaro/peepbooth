@@ -46,6 +46,8 @@ int main() {
     test_process_discovery();
     test_breadcrumb_wrap_order();
     test_concurrent_breadcrumb_snapshots();
+    test_breadcrumb_cursor();
+    test_breadcrumb_history();
     if (failures == 0) {
         std::cout << "monitor watchdog focused tests passed\n";
     }

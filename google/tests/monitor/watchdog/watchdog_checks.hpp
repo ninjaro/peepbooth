@@ -29,4 +29,6 @@ void test_observed_process_exit();
 void test_process_discovery();
 void test_breadcrumb_wrap_order();
 void test_concurrent_breadcrumb_snapshots();
+void test_breadcrumb_cursor();
+void test_breadcrumb_history();
 } // namespace monitor_test
