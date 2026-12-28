@@ -15,6 +15,8 @@ enum class observation_status {
     exited,
 };
 
+/// One poll of a specific process identity. OS sampling and heartbeat
+/// evidence may be unavailable independently.
 struct process_observation {
     platform::process_identity identity;
     std::uint64_t observed_at_ns {};
@@ -24,14 +26,16 @@ struct process_observation {
     std::optional<double> cpu_percent;
     memory_trend_summary memory;
     std::optional<health> responsiveness;
-    // Actual watcher policy, not a predicted operation duration. Absent when
-    // no watchdog snapshot was acquired.
+    /// Actual watcher policy, not a predicted operation duration. Absent when
+    /// no watchdog snapshot was acquired.
     std::optional<std::uint64_t> stale_after_ns;
-    // Only the records published since the previous poll of this owner;
-    // watchdog.breadcrumbs stays empty on this incremental path.
+    /// Only the records published since the previous poll of this owner;
+    /// watchdog.breadcrumbs stays empty on this incremental path.
     breadcrumb_delta breadcrumbs;
 };
 
+/// Retain the observation baseline and timeout with the readings so
+/// each channel can be assessed under the policy used when polled.
 struct progress_evidence {
     lifecycle process_lifecycle { lifecycle::starting };
     std::uint64_t observation_started_ns {};
@@ -39,8 +43,8 @@ struct progress_evidence {
     std::array<heartbeat_snapshot, heartbeat_channel_count> channels {};
 };
 
-// Which breadcrumb tickets one poll resolved. The records themselves are
-// retained once, in observation_history, not copied into every record.
+/// Which breadcrumb tickets one poll resolved. The records themselves are
+/// retained once, in observation_history, not copied into every record.
 struct breadcrumb_window {
     std::uint64_t next_ticket { 1 };
     std::size_t collected {};
@@ -49,8 +53,8 @@ struct breadcrumb_window {
     std::uint64_t unpublished {};
 };
 
-// Compact watcher-side evidence. A gap is an explicit frontend disconnection,
-// not a synthesized process sample.
+/// Compact watcher-side evidence. A gap is an explicit frontend disconnection,
+/// not a synthesized process sample.
 struct observation_record {
     platform::process_identity identity;
     std::uint64_t observed_at_ns {};
@@ -91,9 +95,9 @@ enum class incident_ending {
     producer_stopped,
 };
 
-// First/last qualifying evidence and, when closed, the actual ending evidence.
-// No severity, causal diagnosis, operation ID, persisted format or event
-// stream.
+/// First/last qualifying evidence and, when closed, the actual ending evidence.
+/// No severity, causal diagnosis, operation ID, persisted format or event
+/// stream.
 struct diagnostic_incident {
     incident_kind kind {};
     std::optional<channel> progress_channel;
@@ -155,8 +159,8 @@ public:
     records() const noexcept;
     [[nodiscard]] std::uint64_t overwritten() const noexcept;
     [[nodiscard]] const incident_tracker& incidents() const noexcept;
-    // The last `capacity` collected breadcrumbs in ticket order, beyond the
-    // producer's 128-record ring. Totals are cumulative for this history.
+    /// The last `capacity` collected breadcrumbs in ticket order, beyond the
+    /// producer's 128-record ring. Totals are cumulative for this history.
     [[nodiscard]] const std::deque<sequenced_breadcrumb>&
     breadcrumbs() const noexcept;
     [[nodiscard]] std::uint64_t breadcrumbs_overwritten() const noexcept;
@@ -175,8 +179,8 @@ private:
     breadcrumb_window totals_;
 };
 
-// One serially used watcher-side owner per process. No timer, output, history
-// log or producer instrumentation lives here. Move transfers the watcher lease.
+/// One serially used watcher-side owner per process. No timer, output, history
+/// log or producer instrumentation lives here. Move transfers the watcher lease.
 class observed_process final {
 public:
     explicit observed_process(
@@ -188,11 +192,11 @@ public:
     observed_process(observed_process&& other) noexcept;
     observed_process& operator=(observed_process&& other) noexcept;
 
-    // Nonblocking; the frontend owns retry/cancellation policy.
+    /// Nonblocking; the frontend owns retry/cancellation policy.
     [[nodiscard]] bool try_attach();
     [[nodiscard]] bool alive() const;
     [[nodiscard]] bool wait_for_exit(int timeout_ms) const;
-    // The returned reference lasts until the next poll or owner destruction.
+    /// The returned reference lasts until the next poll or owner destruction.
     [[nodiscard]] const process_observation& poll();
     [[nodiscard]] const process_observation& latest() const noexcept;
 

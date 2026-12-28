@@ -48,8 +48,8 @@ enum class recording_outcome {
     observation_error
 };
 
-// Watcher-only, synchronous bounded checkpoints. No destructor finalization:
-// unexpected termination leaves PATH.partial, never an invented terminal event.
+/// Watcher-only, synchronous bounded checkpoints. No destructor finalization:
+/// unexpected termination leaves PATH.partial, never an invented terminal event.
 class session_recorder final {
 public:
     session_recorder(
@@ -80,11 +80,11 @@ struct console_options {
     int stale_ms { 3000 };
     bool once {};
     bool all {};
-    // Explicit opt-in, single PID only; retain the last N compact observations.
+    /// Explicit opt-in, single PID only; retain the last N compact observations.
     std::size_t history_capacity {};
     std::string_view recording_path;
     recording_limits recording;
-    // Borrowed from argv/caller; must outlive observation.
+    /// Borrowed from argv/caller; must outlive observation.
     std::string_view name;
 };
 
@@ -107,20 +107,20 @@ void write_console_usage(std::ostream& output);
 
 int run_console_list(std::ostream& output, std::ostream& error);
 
-// Formats only the supplied observation; performs no clock, process or IPC
-// reads.
+/// Formats only the supplied observation; performs no clock, process or IPC
+/// reads.
 void write_console_observation(
     std::ostream& output, const process_observation& observation
 );
 
-// Descriptive evidence only; no new alert severity or exit-status policy.
+/// Descriptive evidence only; no new alert severity or exit-status policy.
 void write_console_incident(
     std::ostream& output, const diagnostic_incident& incident
 );
 
-// Observes a fixed, explicitly selected cohort from a discovery snapshot.
-// Main supplies real discovery; other frontends can reuse a validated
-// inventory.
+/// Observes a fixed, explicitly selected cohort from a discovery snapshot.
+/// Main supplies real discovery; other frontends can reuse a validated
+/// inventory.
 int run_console_watch_group(
     const console_options& options, const process_discovery& inventory,
     const std::atomic_bool& stop_requested, std::ostream& output,

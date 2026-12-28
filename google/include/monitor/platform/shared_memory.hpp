@@ -18,10 +18,12 @@ struct process_endpoint {
 [[nodiscard]] bool
 matches_process(const shared_state& state, process_identity identity) noexcept;
 
-// Opens a read-only mapping, never acquires a watcher lease or unlinks a name.
+/// Opens a read-only mapping, never acquires a watcher lease or unlinks a name.
 [[nodiscard]] std::optional<process_endpoint>
 inspect_process_mapping(std::uint32_t pid, std::string* error_message);
 
+/// Owns a mapped region. Pointers returned by get() borrow the mapping and
+/// must not be used once its owning handle releases it.
 class shared_mapping final {
 public:
     shared_mapping() = default;

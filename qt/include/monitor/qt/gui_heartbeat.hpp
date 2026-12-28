@@ -7,6 +7,8 @@
 
 namespace monitor::qt {
 
+/// Uses the GUI event loop to report progress. A blocked event loop must
+/// not be masked by a timer on a background worker.
 class gui_heartbeat final : public QObject {
 public:
     explicit gui_heartbeat(QObject* parent = nullptr, int interval_ms = 500);

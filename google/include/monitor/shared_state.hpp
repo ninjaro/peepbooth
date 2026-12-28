@@ -13,6 +13,8 @@ inline constexpr std::size_t heartbeat_channel_count = 4;
 inline constexpr std::size_t breadcrumb_capacity = 128;
 inline constexpr std::size_t process_name_capacity = 32;
 
+/// One-based identifiers stored in shared memory. Use channel_index()
+/// when accessing the zero-based heartbeat array.
 enum class channel : std::uint8_t {
     main = 1,
     gui = 2,
@@ -27,6 +29,8 @@ enum class event : std::uint16_t {
     stream_stopped = 23,
 };
 
+/// Published process state. A watcher stops renewing its lease on stopping
+/// or clean_exit, even if a heartbeat is still marked active.
 enum class lifecycle : std::uint32_t {
     starting = 1,
     running = 2,
@@ -34,6 +38,8 @@ enum class lifecycle : std::uint32_t {
     clean_exit = 4,
 };
 
+/// One producer event with a monotonic timestamp in nanoseconds. The event
+/// ID determines how to interpret the two numeric arguments.
 struct breadcrumb {
     std::uint64_t timestamp_ns {};
     std::uint16_t event_id {};
@@ -43,6 +49,8 @@ struct breadcrumb {
     std::uint64_t arg1 {};
 };
 
+/// Per-channel progress in nanoseconds. Readers use the revision to detect
+/// a concurrent update across the individual atomic fields.
 struct heartbeat_slot {
     std::atomic<std::uint64_t> timestamp_ns { 0 };
     std::atomic<std::uint64_t> sequence { 0 };
@@ -52,6 +60,8 @@ struct heartbeat_slot {
     std::uint32_t reserved {};
 };
 
+/// A ticket identifies one use of a ring slot. Check publication before
+/// accepting the fields so a concurrent overwrite cannot mix two records.
 struct breadcrumb_slot {
     std::atomic<std::uint64_t> commit { 0 };
     std::atomic<std::uint64_t> ticket { 0 };
@@ -62,6 +72,8 @@ struct breadcrumb_slot {
     std::atomic<std::uint32_t> event_and_flags { 0 };
 };
 
+/// Shared-memory layout read by the watcher. Validate the header and process
+/// identity before reading channel or breadcrumb data.
 struct shared_state {
     std::uint64_t magic { shared_state_magic };
     std::uint16_t header_size {};
@@ -80,6 +92,7 @@ struct shared_state {
     std::array<breadcrumb_slot, breadcrumb_capacity> breadcrumbs {};
 };
 
+/// Map a channel to its zero-based slot. Invalid values return the slot count.
 [[nodiscard]] constexpr std::size_t channel_index(channel value) noexcept {
     const auto raw = static_cast<std::uint8_t>(value);
     return raw == 0 || raw > heartbeat_channel_count

@@ -16,12 +16,14 @@ inline constexpr bool instrumentation_enabled =
     false;
 #endif
 
+/// Producer endpoint for a process mapping. Process lifetime owns the
+/// mapping while progress handles refer to it weakly.
 class client final {
     class implementation;
 
 public:
-    // One independently supervised progress domain per fixed channel. A failed
-    // claim is invalid, never a second contributor to somebody else's owner.
+    /// One independently supervised progress domain per fixed channel. A failed
+    /// claim is invalid, never a second contributor to somebody else's owner.
     class progress_owner final {
     public:
         progress_owner() = default;
@@ -31,8 +33,9 @@ public:
         progress_owner(progress_owner&& other) noexcept;
         progress_owner& operator=(progress_owner&& other) noexcept;
 
-        // heartbeat/valid may overlap reset. Join publishers before moving or
-        // destroying this handle; producer shutdown retains its host contract.
+        /// True while the producer still recognizes this claim. Both valid()
+        /// and heartbeat() may overlap reset(). Join publishers before moving
+        /// or destroying the handle.
         [[nodiscard]] bool valid() const noexcept;
 
         void heartbeat() noexcept {
@@ -59,16 +62,16 @@ public:
     client(const client&) = delete;
     client& operator=(const client&) = delete;
 
-    // One lifecycle owner starts before producers, then stops/joins all
-    // producers before stop() or destruction. Publication may be concurrent;
-    // unmapping concurrently with publication is unsupported.
+    /// One lifecycle owner starts before producers, then stops/joins all
+    /// producers before stop() or destruction. Publication may be concurrent;
+    /// unmapping concurrently with publication is unsupported.
     [[nodiscard]] bool start(std::string_view process_name);
     void stop() noexcept;
     [[nodiscard]] bool available() const noexcept;
 
     [[nodiscard]] progress_owner expect_progress(channel value) noexcept;
-    // Passive evidence unless an explicit manual expectation is active.
-    // Neither operation can publish for, or retire, a scoped owner.
+    /// Passive evidence unless an explicit manual expectation is active.
+    /// Neither operation can publish for, or retire, a scoped owner.
     void heartbeat(channel value) noexcept;
     void set_channel_active(channel value, bool active) noexcept;
     void breadcrumb(
@@ -86,8 +89,8 @@ private:
     std::shared_ptr<implementation> implementation_;
 };
 
-// This is the producer-facing boundary. In unsupported builds these inline
-// calls do not construct the process client or touch shared memory.
+/// This is the producer-facing boundary. In unsupported builds these inline
+/// calls do not construct the process client or touch shared memory.
 [[nodiscard]] inline bool start_process(const std::string_view process_name) {
     if constexpr (instrumentation_enabled) {
         return client::process().start(process_name);

@@ -15,8 +15,8 @@ struct process_discovery {
     std::vector<std::string> diagnostics;
 };
 
-// One-shot local inventory, without leases, process sampling or cleanup.
-// An endpoint may disappear afterward; observation must revalidate on attach.
+/// One-shot local inventory, without leases, process sampling or cleanup.
+/// An endpoint may disappear afterward; observation must revalidate on attach.
 [[nodiscard]] process_discovery discover_processes();
 
 struct process_name_selection {
@@ -24,8 +24,8 @@ struct process_name_selection {
     std::string error;
 };
 
-// Exact, unique names only, from a complete inventory. Selection is read-only;
-// a registry/observer must still revalidate before acquiring a lease.
+/// Exact, unique names only, from a complete inventory. Selection is read-only;
+/// a registry/observer must still revalidate before acquiring a lease.
 [[nodiscard]] process_name_selection
 select_process_name(const process_discovery& inventory, std::string_view name);
 

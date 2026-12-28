@@ -15,19 +15,22 @@ namespace monitor {
 
 inline constexpr std::uint64_t default_watcher_lease_ns = 3'000'000'000ULL;
 
+/// Aggregate progress evidence. A stall classification alone cannot
+/// identify a deadlock or determine which operation is running.
 enum class health {
     awaiting_heartbeat,
     idle,
     evidence_unavailable,
     healthy,
-    // Some active channels lack recent evidence while others still publish.
-    // This does not establish that the application should currently be busy.
+    /// An overdue channel coexists with current or pending progress.
     degraded,
     gui_stalled,
     globally_stalled_idle,
     globally_stalled_busy,
 };
 
+/// Observation of a single channel. Activity and evidence of progress are
+/// separate so an idle channel need not be reported as stalled.
 struct heartbeat_snapshot {
     channel id { channel::main };
     bool active {};
@@ -37,6 +40,8 @@ struct heartbeat_snapshot {
     bool coherent { true };
 };
 
+/// An incoherent read is unavailable. An active channel still waiting for
+/// its first heartbeat is pending until its deadline passes.
 enum class progress_condition {
     inactive,
     pending,
@@ -45,13 +50,16 @@ enum class progress_condition {
     unavailable
 };
 
-// The same inclusive stale boundary used by the aggregate watchdog. This
-// describes channel evidence, not an operation identity or a deadlock proof.
+/// Measure elapsed monotonic time from the latest usable heartbeat, or
+/// from the later of observation start and activation while still pending.
+/// Evidence exactly stale_after_ns old is still within the allowed interval.
 [[nodiscard]] progress_condition assess_progress(
     const heartbeat_snapshot& heartbeat, std::uint64_t observation_started_ns,
     std::uint64_t now_ns, std::uint64_t stale_after_ns
 ) noexcept;
 
+/// Owned observation. Heartbeats carry individual coherence flags because
+/// the producer may publish while the watcher reads.
 struct watchdog_snapshot {
     std::string process_name;
     lifecycle process_lifecycle { lifecycle::starting };
@@ -60,22 +68,22 @@ struct watchdog_snapshot {
     std::uint64_t observation_started_ns {};
 };
 
-// A breadcrumb with its producer reservation ticket: the global publication
-// order, gap-free unless a record is lost.
+/// A breadcrumb with its producer reservation ticket: the global publication
+/// order, gap-free unless a record is lost.
 struct sequenced_breadcrumb {
     std::uint64_t ticket {};
     breadcrumb value;
 };
 
-// One incremental collection. Every ticket below next_ticket is resolved
-// exactly once across collections: delivered in items or counted as a loss.
-// before_observation: overwritten before this watcher's first collection.
-// overrun: published after an earlier collection and overwritten before this
-// one (the watcher polled too slowly for the 128-record ring).
-// unpublished: reserved, but still not complete one collection later
-// (a dropped contested publication or a stalled publisher).
-// deferred: a reserved ticket is not yet visible; collection stopped there
-// and retries it once, so later records keep their order.
+/// One incremental collection. Every ticket below next_ticket is resolved
+/// exactly once across collections: delivered in items or counted as a loss.
+/// before_observation: overwritten before this watcher's first collection.
+/// overrun: published after an earlier collection and overwritten before this
+/// one (the watcher polled too slowly for the 128-record ring).
+/// unpublished: reserved, but still not complete one collection later
+/// (a dropped contested publication or a stalled publisher).
+/// deferred: a reserved ticket is not yet visible; collection stopped there
+/// and retries it once, so later records keep their order.
 struct breadcrumb_delta {
     std::vector<sequenced_breadcrumb> items;
     std::uint64_t next_ticket { 1 };
@@ -85,9 +93,9 @@ struct breadcrumb_delta {
     bool deferred {};
 };
 
-// Watcher-side read position in one shared ring. Reads only tickets not yet
-// resolved, so polling does not rebuild the whole ring. No producer change,
-// clock, allocation beyond the returned items, or waiting.
+/// Watcher-side read position in one shared ring. Reads only tickets not yet
+/// resolved, so polling does not rebuild the whole ring. No producer change,
+/// clock, allocation beyond the returned items, or waiting.
 class breadcrumb_cursor final {
 public:
     [[nodiscard]] breadcrumb_delta collect(const shared_state& state);
@@ -99,6 +107,8 @@ private:
     bool started_ {};
 };
 
+/// Owns a process mapping, watcher lease and incremental ring cursor.
+/// Moving the session transfers these together.
 class watchdog_session final {
 public:
     watchdog_session() = default;
@@ -108,20 +118,25 @@ public:
     watchdog_session(watchdog_session&& other) noexcept;
     watchdog_session& operator=(watchdog_session&& other) noexcept;
 
+    /// Open the mapping and renew the lease only for the requested process
+    /// identity. A missing mapping or reused PID yields nullopt.
     [[nodiscard]] static std::optional<watchdog_session>
     attach(platform::process_identity identity);
 
     [[nodiscard]] bool valid() const noexcept;
-    // Full copy of the current ring, for one-shot readers.
+    /// Full copy of the current ring, for one-shot readers.
     [[nodiscard]] watchdog_snapshot snapshot() const;
-    // Lifecycle and heartbeats only; pair with collect_breadcrumbs().
+    /// Lifecycle and heartbeats only; pair with collect_breadcrumbs().
     [[nodiscard]] watchdog_snapshot state_snapshot() const;
-    // Records published since the previous call on this session.
+    /// Records published since the previous call on this session.
     [[nodiscard]] breadcrumb_delta collect_breadcrumbs();
+    /// Use monotonic nanoseconds. Resuming an expired lease starts a fresh
+    /// observation interval. Deadline arithmetic saturates on overflow.
     void renew_lease(
         std::uint64_t now_ns,
         std::uint64_t duration_ns = default_watcher_lease_ns
     ) noexcept;
+    /// Clear the watcher flag, unmap the process and reset the read cursor.
     void release() noexcept;
 
 private:
@@ -138,6 +153,8 @@ struct memory_trend_summary {
     bool sustained_growth {};
 };
 
+/// Rolling resident memory samples bounded by capacity and age. Keep
+/// the two newest samples even if they span more than the window.
 class memory_trend final {
 public:
     explicit memory_trend(
@@ -145,7 +162,9 @@ public:
         std::uint64_t window_ns = 30ULL * 60ULL * 1'000'000'000ULL
     );
 
+    /// Ignore timestamps that do not strictly advance the series.
     void add(std::uint64_t timestamp_ns, std::uint64_t rss_bytes);
+    /// Return a zero summary until at least two samples establish an interval.
     [[nodiscard]] memory_trend_summary summary() const noexcept;
     [[nodiscard]] std::size_t size() const noexcept;
 
@@ -160,6 +179,8 @@ private:
     std::deque<point> points_;
 };
 
+/// Use heartbeat evidence to detect stalls. CPU usage distinguishes busy
+/// from idle only when all active channels are overdue.
 [[nodiscard]] health classify_health(
     const watchdog_snapshot& snapshot, std::uint64_t now_ns,
     std::uint64_t stale_after_ns, double cpu_percent
