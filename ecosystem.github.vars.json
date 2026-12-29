@@ -1,6 +1,6 @@
 {
-  "ecosystem_repository": "ninjaro/ecosystem",
-  "ecosystem_ref": "b646833b17ff1e5036a6fd8a6d7e75bdb1eb9914",
+  "ecosystem_repository": "ninecosystem/ecosystem",
+  "ecosystem_ref": "a541c074cae69aa5949e8d312e0a9f17409ae5c5",
   "ecosystem_source_path": ".",
   "ecosystem_setup_action": "./.github/actions/setup-ecosystem",
   "ecosystem_build_parallelism": "2",
@@ -14,5 +14,10 @@
   "download_artifact_action": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
   "configure_pages_action": "actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b",
   "upload_pages_artifact_action": "actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa",
-  "deploy_pages_action": "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e"
+  "deploy_pages_action": "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+  "thin_pages": "deploy",
+  "thin_tool_repository": "ninecosystem/ecosystem",
+  "thin_tool_sha": "a541c074cae69aa5949e8d312e0a9f17409ae5c5",
+  "thin_apt_packages": "qt6-base-dev libclang-rt-23-dev",
+  "thin_coverage": true
 }
