@@ -49,7 +49,8 @@ enum class recording_outcome {
 };
 
 /// Watcher-only, synchronous bounded checkpoints. No destructor finalization:
-/// unexpected termination leaves PATH.partial, never an invented terminal event.
+/// unexpected termination leaves PATH.partial, never an invented terminal
+/// event.
 class session_recorder final {
 public:
     session_recorder(
@@ -80,7 +81,8 @@ struct console_options {
     int stale_ms { 3000 };
     bool once {};
     bool all {};
-    /// Explicit opt-in, single PID only; retain the last N compact observations.
+    /// Explicit opt-in, single PID only; retain the last N compact
+    /// observations.
     std::size_t history_capacity {};
     std::string_view recording_path;
     recording_limits recording;

@@ -180,7 +180,8 @@ private:
 };
 
 /// One serially used watcher-side owner per process. No timer, output, history
-/// log or producer instrumentation lives here. Move transfers the watcher lease.
+/// log or producer instrumentation lives here. Move transfers the watcher
+/// lease.
 class observed_process final {
 public:
     explicit observed_process(

@@ -12,7 +12,8 @@ struct process_identity {
     std::uint64_t start_ticks {};
 };
 
-/// Resident, peak resident and swapped memory in bytes after conversion from procfs.
+/// Resident, peak resident and swapped memory in bytes after conversion from
+/// procfs.
 struct process_memory {
     std::uint64_t rss_bytes {};
     std::uint64_t high_water_bytes {};
